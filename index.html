@@ -1,0 +1,705 @@
+<!DOCTYPE html>
+<html lang="zh-TW" class="antialiased">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Lumina Kids 星語童界 | 極致沉浸式兒童英語</title>
+    
+    <!-- Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@300;400;500;700;900&family=Outfit:wght@200;400;600;800&display=swap" rel="stylesheet">
+    
+    <!-- Tailwind CSS (JIT via CDN) -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Outfit', 'Noto Sans TC', 'sans-serif'],
+                        display: ['Outfit', 'sans-serif'],
+                    },
+                    colors: {
+                        dark: '#050505',
+                        brand: {
+                            neon: '#E0FF4F',
+                            pink: '#FF66B2',
+                            cyan: '#00FFFF',
+                        }
+                    },
+                    borderRadius: {
+                        '4xl': '2rem',
+                        '5xl': '3rem',
+                    }
+                }
+            }
+        }
+    </script>
+
+    <!-- Dependencies -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.2/gsap.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.2/ScrollTrigger.min.js"></script>
+    <script src="https://unpkg.com/@studio-freight/lenis@1.0.33/dist/lenis.min.js"></script>
+    <script src="https://code.iconify.design/iconify-icon/1.0.7/iconify-icon.min.js"></script>
+
+    <style>
+        :root {
+            --cursor-size: 20px;
+        }
+
+        body {
+            background-color: #050505;
+            color: #ffffff;
+            cursor: none; /* Hide default cursor */
+            overflow-x: hidden;
+        }
+
+        /* Lenis Smooth Scroll Setup */
+        html.lenis { height: auto; }
+        .lenis.lenis-smooth { scroll-behavior: auto; }
+        .lenis.lenis-smooth [data-lenis-prevent] { overscroll-behavior: contain; }
+        .lenis.lenis-stopped { overflow: hidden; }
+        .lenis.lenis-scrolling iframe { pointer-events: none; }
+
+        /* Custom Cursor */
+        .custom-cursor {
+            position: fixed;
+            top: 0; left: 0;
+            width: var(--cursor-size);
+            height: var(--cursor-size);
+            background: white;
+            border-radius: 50%;
+            pointer-events: none;
+            z-index: 9999;
+            mix-blend-mode: difference;
+            transform: translate(-50%, -50%);
+            transition: width 0.3s cubic-bezier(0.25, 1, 0.5, 1), height 0.3s cubic-bezier(0.25, 1, 0.5, 1), background-color 0.3s;
+            will-change: transform, width, height;
+        }
+        .custom-cursor.hover {
+            width: 60px;
+            height: 60px;
+            background: rgba(255, 255, 255, 0.1);
+            backdrop-filter: blur(4px);
+            border: 1px solid rgba(255, 255, 255, 0.5);
+            mix-blend-mode: normal;
+        }
+
+        /* Global Noise & Grid Lines */
+        .noise-overlay {
+            position: fixed;
+            top: 0; left: 0;
+            width: 100vw; height: 100vh;
+            pointer-events: none;
+            z-index: 9998;
+            opacity: 0.04;
+            background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noiseFilter'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noiseFilter)'/%3E%3C/svg%3E");
+        }
+        
+        .guide-lines {
+            position: fixed;
+            top: 0; left: 0;
+            width: 100vw; height: 100vh;
+            pointer-events: none;
+            z-index: 0;
+            display: flex;
+            justify-content: space-between;
+            padding: 0 5vw;
+        }
+        .guide-lines div {
+            width: 1px;
+            height: 100%;
+            background: rgba(255, 255, 255, 0.03);
+        }
+
+        /* WebGL Canvas */
+        #webgl-container {
+            position: fixed;
+            top: 0; left: 0;
+            width: 100vw; height: 100vh;
+            z-index: -1;
+            pointer-events: none;
+        }
+
+        /* Utilities */
+        .motion-blur-target {
+            will-change: transform, filter;
+        }
+        
+        .text-stroke {
+            -webkit-text-stroke: 1px rgba(255,255,255,0.2);
+            color: transparent;
+        }
+        
+        .glass-panel {
+            background: rgba(255, 255, 255, 0.03);
+            backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.05);
+        }
+
+        /* Marquee */
+        .marquee-container {
+            display: flex;
+            overflow: hidden;
+            user-select: none;
+            gap: 2rem;
+        }
+        .marquee-content {
+            display: flex;
+            flex-shrink: 0;
+            align-items: center;
+            justify-content: space-around;
+            min-width: 100%;
+            animation: scroll 20s linear infinite;
+        }
+        @keyframes scroll {
+            from { transform: translateX(0); }
+            to { transform: translateX(calc(-100% - 2rem)); }
+        }
+
+        /* Loader */
+        .loader {
+            position: fixed;
+            inset: 0;
+            background: #050505;
+            z-index: 10000;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            color: white;
+            font-size: 2vw;
+            font-weight: 200;
+            letter-spacing: 0.5em;
+        }
+        .loader-text { overflow: hidden; }
+        .loader-text span { display: inline-block; transform: translateY(100%); }
+    </style>
+</head>
+<body class="selection:bg-brand-neon selection:text-black">
+
+    <!-- Loader -->
+    <div class="loader">
+        <div class="loader-text"><span>LUMINA</span></div>
+    </div>
+
+    <!-- Backgrounds & Overlays -->
+    <div id="webgl-container"></div>
+    <div class="noise-overlay"></div>
+    <div class="guide-lines">
+        <div></div><div></div><div></div><div></div><div></div>
+    </div>
+    
+    <!-- Custom Cursor -->
+    <div class="custom-cursor" id="cursor"></div>
+
+    <!-- Navigation -->
+    <nav class="fixed top-0 left-0 w-full z-50 px-6 py-6 flex justify-between items-center mix-blend-difference">
+        <div class="text-xl font-bold tracking-widest flex items-center gap-2 magnetic cursor-hover">
+            <iconify-icon icon="solar:star-fall-bold-duotone" class="text-2xl"></iconify-icon>
+            LUMINA<span class="font-light">KIDS</span>
+        </div>
+        <div class="hidden md:flex gap-8 text-sm font-medium tracking-wide">
+            <a href="#philosophy" class="hover:opacity-60 transition-opacity cursor-hover">Philosophy</a>
+            <a href="#experience" class="hover:opacity-60 transition-opacity cursor-hover">Experience</a>
+            <a href="#curriculum" class="hover:opacity-60 transition-opacity cursor-hover">Curriculum</a>
+        </div>
+        <button class="magnetic glass-panel px-6 py-2 rounded-full text-sm hover:bg-white hover:text-black transition-colors duration-300 cursor-hover">
+            Start Journey
+        </button>
+    </nav>
+
+    <!-- Main Content -->
+    <main id="app">
+        
+        <!-- Hero Section -->
+        <section class="relative h-screen flex flex-col justify-center items-center px-4 pt-20">
+            <div class="text-center z-10 motion-blur-target">
+                <div class="overflow-hidden mb-4">
+                    <p class="hero-subtext text-sm md:text-base tracking-[0.3em] uppercase text-brand-cyan mb-2 transform translate-y-full">
+                        [ 01 ] Next-Gen English Immersion
+                    </p>
+                </div>
+                <h1 class="hero-title text-6xl md:text-[8vw] leading-[0.9] font-black tracking-tighter mix-blend-difference mb-6">
+                    <div class="overflow-hidden"><span class="block transform translate-y-full">LET IMAGINATION</span></div>
+                    <div class="overflow-hidden"><span class="block text-stroke transform translate-y-full">SPEAK LOUDER</span></div>
+                </h1>
+                <div class="overflow-hidden max-w-xl mx-auto">
+                    <p class="hero-desc text-gray-400 text-lg md:text-xl font-light transform translate-y-full">
+                        結合極致光影互動與五感學習，打造 3-12 歲專屬的母語級英語啟蒙宇宙。在這裡，語言是探索世界的魔法。
+                    </p>
+                </div>
+                
+                <div class="mt-12 flex justify-center overflow-hidden">
+                    <button class="hero-btn magnetic bg-brand-neon text-black px-10 py-4 rounded-full font-bold tracking-wider text-lg hover:scale-105 transition-transform cursor-hover flex items-center gap-3 transform translate-y-full">
+                        啟動探索 <iconify-icon icon="solar:arrow-right-up-linear" class="text-xl"></iconify-icon>
+                    </button>
+                </div>
+            </div>
+            
+            <!-- Scroll Indicator -->
+            <div class="absolute bottom-10 left-1/2 -translate-x-1/2 flex flex-col items-center gap-2 opacity-50">
+                <span class="text-xs tracking-widest uppercase">Scroll</span>
+                <div class="w-[1px] h-12 bg-white/30 overflow-hidden relative">
+                    <div class="w-full h-full bg-white absolute top-0 left-0 animate-[scrolldown_1.5s_ease-in-out_infinite]"></div>
+                </div>
+            </div>
+            <style>
+                @keyframes scrolldown {
+                    0% { transform: translateY(-100%); }
+                    50% { transform: translateY(0); }
+                    100% { transform: translateY(100%); }
+                }
+            </style>
+        </section>
+
+        <!-- 4-Column Staggered Scroll Gallery (Awwwards Extreme feature) -->
+        <section id="experience" class="py-32 relative z-10 gallery-section overflow-hidden">
+            <div class="container mx-auto px-4 mb-20 text-center motion-blur-target">
+                <h2 class="text-4xl md:text-6xl font-bold mb-4">The <span class="text-brand-pink italic">Immersive</span> Paradigm</h2>
+                <p class="text-gray-400 font-light max-w-md mx-auto">打破傳統教室邊界，四維度的立體學習體驗，讓每一次觸碰都充滿語言的火花。</p>
+            </div>
+
+            <!-- The Staggered Grid -->
+            <div class="flex gap-4 md:gap-8 h-[120vh] px-4 md:px-10 -rotate-2 scale-105">
+                
+                <!-- Column 1 (Scrolls Up Faster) -->
+                <div class="flex-1 flex flex-col gap-4 md:gap-8 col-stagger mt-20" data-speed="1.5">
+                    <div class="relative w-full aspect-[3/4] rounded-3xl overflow-hidden glass-panel motion-blur-target">
+                        <img src="https://images.unsplash.com/photo-1503454537195-1dcabb73ffb9?auto=format&fit=crop&q=80&w=800" class="w-full h-full object-cover opacity-80 mix-blend-luminosity hover:mix-blend-normal hover:scale-110 transition-all duration-700" alt="Kids learning">
+                        <div class="absolute bottom-6 left-6 text-sm font-bold tracking-widest">[ VISUAL ]</div>
+                    </div>
+                    <div class="relative w-full aspect-square rounded-3xl overflow-hidden glass-panel motion-blur-target">
+                        <img src="https://images.unsplash.com/photo-1503676260728-1c00da094a0b?auto=format&fit=crop&q=80&w=800" class="w-full h-full object-cover opacity-80 mix-blend-luminosity hover:mix-blend-normal hover:scale-110 transition-all duration-700" alt="Education">
+                    </div>
+                </div>
+
+                <!-- Column 2 (Scrolls Down) -->
+                <div class="flex-1 flex flex-col gap-4 md:gap-8 col-stagger -mt-32" data-speed="-1">
+                    <div class="relative w-full aspect-square rounded-3xl overflow-hidden glass-panel motion-blur-target">
+                        <img src="https://images.unsplash.com/photo-1512820790803-83ca734da794?auto=format&fit=crop&q=80&w=800" class="w-full h-full object-cover opacity-80 mix-blend-luminosity hover:mix-blend-normal hover:scale-110 transition-all duration-700" alt="Reading">
+                    </div>
+                    <div class="relative w-full aspect-[3/4] rounded-3xl overflow-hidden glass-panel motion-blur-target">
+                        <img src="https://images.unsplash.com/photo-1544717305-2782549b5136?auto=format&fit=crop&q=80&w=800" class="w-full h-full object-cover opacity-80 mix-blend-luminosity hover:mix-blend-normal hover:scale-110 transition-all duration-700" alt="Playing">
+                        <div class="absolute bottom-6 left-6 text-sm font-bold tracking-widest">[ KINETIC ]</div>
+                    </div>
+                </div>
+
+                <!-- Column 3 (Scrolls Up Normal) -->
+                <div class="flex-1 flex flex-col gap-4 md:gap-8 col-stagger mt-10" data-speed="1">
+                    <div class="relative w-full aspect-[3/4] rounded-3xl overflow-hidden glass-panel motion-blur-target">
+                        <img src="https://images.unsplash.com/photo-1587691592099-24045742c181?auto=format&fit=crop&q=80&w=800" class="w-full h-full object-cover opacity-80 mix-blend-luminosity hover:mix-blend-normal hover:scale-110 transition-all duration-700" alt="Learning">
+                        <div class="absolute bottom-6 left-6 text-sm font-bold tracking-widest">[ AUDITORY ]</div>
+                    </div>
+                    <div class="relative w-full aspect-[4/3] rounded-3xl overflow-hidden glass-panel motion-blur-target">
+                        <img src="https://images.unsplash.com/photo-1485546246426-74dc88dec4d9?auto=format&fit=crop&q=80&w=800" class="w-full h-full object-cover opacity-80 mix-blend-luminosity hover:mix-blend-normal hover:scale-110 transition-all duration-700" alt="Creativity">
+                    </div>
+                </div>
+
+                <!-- Column 4 (Scrolls Down Faster, hidden on mobile) -->
+                <div class="hidden md:flex flex-1 flex-col gap-8 col-stagger -mt-20" data-speed="-1.5">
+                    <div class="relative w-full aspect-square rounded-3xl overflow-hidden glass-panel motion-blur-target">
+                        <img src="https://images.unsplash.com/photo-1502086223501-7ea6ecd79368?auto=format&fit=crop&q=80&w=800" class="w-full h-full object-cover opacity-80 mix-blend-luminosity hover:mix-blend-normal hover:scale-110 transition-all duration-700" alt="Interaction">
+                    </div>
+                    <div class="relative w-full aspect-[3/5] rounded-3xl overflow-hidden glass-panel flex flex-col justify-center items-center p-8 motion-blur-target">
+                        <iconify-icon icon="solar:magic-stick-3-bold-duotone" class="text-6xl text-brand-cyan mb-4"></iconify-icon>
+                        <h3 class="text-2xl font-bold mb-2">Infinite</h3>
+                        <p class="text-sm text-gray-400 text-center">Unlocking potential through play.</p>
+                        <div class="absolute bottom-6 left-6 text-sm font-bold tracking-widest">[ TACTILE ]</div>
+                    </div>
+                </div>
+
+            </div>
+        </section>
+
+        <!-- Core Values Section -->
+        <section id="philosophy" class="py-32 relative z-10 px-6">
+            <div class="max-w-7xl mx-auto">
+                <div class="text-xs tracking-[0.5em] text-gray-500 mb-10 motion-blur-target">[ 02 ] CORE FRAMEWORK</div>
+                
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-8">
+                    <!-- Value 1 -->
+                    <div class="glass-panel rounded-4xl p-10 magnetic cursor-hover motion-blur-target group border-t border-l border-white/10 hover:border-brand-neon/50 transition-colors duration-500">
+                        <div class="text-brand-neon mb-8">
+                            <iconify-icon icon="solar:soundwave-bold-duotone" class="text-5xl group-hover:scale-110 transition-transform"></iconify-icon>
+                        </div>
+                        <h3 class="text-2xl font-bold mb-4">聲納級語感</h3>
+                        <p class="text-sm text-gray-400 leading-relaxed font-light">
+                            母語浸潤法 (Native Phonics)。利用 3D 環繞音頻與語音辨識技術，讓孩子在充滿節奏與韻律的環境中，自然掌握完美發音的聲納頻率。
+                        </p>
+                    </div>
+
+                    <!-- Value 2 -->
+                    <div class="glass-panel rounded-4xl p-10 magnetic cursor-hover motion-blur-target group border-t border-l border-white/10 hover:border-brand-cyan/50 transition-colors duration-500">
+                        <div class="text-brand-cyan mb-8">
+                            <iconify-icon icon="solar:planet-bold-duotone" class="text-5xl group-hover:scale-110 transition-transform"></iconify-icon>
+                        </div>
+                        <h3 class="text-2xl font-bold mb-4">視角無限</h3>
+                        <p class="text-sm text-gray-400 leading-relaxed font-light">
+                            沉浸互動 (Immerse & Play)。告別死記硬背，我們將教室化作宇宙星系與魔法森林，讓孩子在解謎與探索中，激發運用語言解決問題的潛能。
+                        </p>
+                    </div>
+
+                    <!-- Value 3 -->
+                    <div class="glass-panel rounded-4xl p-10 magnetic cursor-hover motion-blur-target group border-t border-l border-white/10 hover:border-brand-pink/50 transition-colors duration-500">
+                        <div class="text-brand-pink mb-8">
+                            <iconify-icon icon="solar:magnet-bold-duotone" class="text-5xl group-hover:scale-110 transition-transform"></iconify-icon>
+                        </div>
+                        <h3 class="text-2xl font-bold mb-4">磁吸開口自信</h3>
+                        <p class="text-sm text-gray-400 leading-relaxed font-light">
+                            自信表達 (Creative Confidence)。透過正向物理回饋與 AI 虛擬學伴互動，建立「不怕犯錯、樂於分享」的磁吸力氣場，讓孩子大膽開口。
+                        </p>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Global Partners Marquee -->
+        <section class="py-20 border-y border-white/5 bg-black/50 backdrop-blur-md relative z-10 overflow-hidden">
+            <div class="absolute inset-0 bg-gradient-to-r from-dark via-transparent to-dark z-10 pointer-events-none"></div>
+            <div class="marquee-container opacity-50 grayscale hover:grayscale-0 hover:opacity-100 transition-all duration-700">
+                <!-- Group 1 -->
+                <div class="marquee-content gap-20 px-10 text-4xl text-gray-400">
+                    <iconify-icon icon="simple-icons:apple"></iconify-icon>
+                    <iconify-icon icon="simple-icons:google"></iconify-icon>
+                    <iconify-icon icon="simple-icons:lego"></iconify-icon>
+                    <iconify-icon icon="simple-icons:duolingo"></iconify-icon>
+                    <iconify-icon icon="simple-icons:disney"></iconify-icon>
+                    <iconify-icon icon="simple-icons:ted"></iconify-icon>
+                    <span class="text-sm tracking-widest uppercase font-bold text-white">Trusted by Leaders</span>
+                </div>
+                <!-- Group 2 (Duplicate for infinite flow) -->
+                <div class="marquee-content gap-20 px-10 text-4xl text-gray-400" aria-hidden="true">
+                    <iconify-icon icon="simple-icons:apple"></iconify-icon>
+                    <iconify-icon icon="simple-icons:google"></iconify-icon>
+                    <iconify-icon icon="simple-icons:lego"></iconify-icon>
+                    <iconify-icon icon="simple-icons:duolingo"></iconify-icon>
+                    <iconify-icon icon="simple-icons:disney"></iconify-icon>
+                    <iconify-icon icon="simple-icons:ted"></iconify-icon>
+                    <span class="text-sm tracking-widest uppercase font-bold text-white">Trusted by Leaders</span>
+                </div>
+            </div>
+        </section>
+
+        <!-- Footer / Final CTA -->
+        <footer class="relative py-40 flex flex-col justify-center items-center text-center px-4 z-10 overflow-hidden">
+            <div class="absolute inset-0 z-[-1] opacity-30">
+                <div class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[800px] h-[800px] bg-brand-neon/20 rounded-full blur-[120px]"></div>
+            </div>
+            
+            <div class="motion-blur-target">
+                <h2 class="text-5xl md:text-8xl font-black uppercase tracking-tighter mb-8 mix-blend-difference">
+                    Ready to <br><span class="text-stroke">Evolve?</span>
+                </h2>
+                <p class="text-gray-400 mb-12 max-w-lg mx-auto font-light">
+                    加入 Lumina Kids，為您的孩子預約一場前所未有的英語全息體驗。
+                </p>
+                <button class="magnetic group relative inline-flex items-center justify-center px-12 py-5 font-bold text-black bg-white rounded-full overflow-hidden cursor-hover">
+                    <span class="absolute inset-0 w-full h-full -mt-1 rounded-lg opacity-30 bg-gradient-to-b from-transparent via-transparent to-black"></span>
+                    <span class="relative flex items-center gap-3">
+                        Claim Your Spot <iconify-icon icon="solar:rocket-bold-duotone" class="group-hover:translate-x-1 group-hover:-translate-y-1 transition-transform"></iconify-icon>
+                    </span>
+                </button>
+            </div>
+            
+            <div class="absolute bottom-10 w-full px-10 flex justify-between items-center text-xs text-gray-600 uppercase tracking-widest">
+                <span>© 2026 Lumina Kids</span>
+                <span>Awwwards Extreme Demo</span>
+            </div>
+        </footer>
+
+    </main>
+
+    <!-- Core Logic: Three.js, GSAP, Lenis -->
+    <script>
+        document.addEventListener("DOMContentLoaded", () => {
+            
+            // --- 1. Loader & Initial Animations ---
+            const tlLoader = gsap.timeline();
+            tlLoader.to(".loader-text span", {
+                y: 0, duration: 1, ease: "power4.out", delay: 0.2
+            })
+            .to(".loader", {
+                yPercent: -100, duration: 1, ease: "power4.inOut", delay: 0.5
+            })
+            .to(".hero-title span, .hero-desc, .hero-subtext, .hero-btn", {
+                y: 0, duration: 1.2, stagger: 0.1, ease: "power4.out"
+            }, "-=0.5");
+
+            // --- 2. Lenis Smooth Scroll Setup ---
+            const lenis = new Lenis({
+                lerp: 0.08,
+                smoothWheel: true,
+                wheelMultiplier: 1.2,
+            });
+
+            lenis.on('scroll', ScrollTrigger.update);
+
+            gsap.ticker.add((time) => {
+                lenis.raf(time * 1000);
+            });
+            gsap.ticker.lagSmoothing(0, 0);
+
+            // --- 3. Custom Cursor ---
+            const cursor = document.getElementById('cursor');
+            const cursorHoverTargets = document.querySelectorAll('.cursor-hover, a, button');
+            
+            let mouseX = 0, mouseY = 0;
+            let cursorX = 0, cursorY = 0;
+            
+            window.addEventListener('mousemove', (e) => {
+                mouseX = e.clientX;
+                mouseY = e.clientY;
+            });
+
+            // Physics loop for cursor
+            function renderCursor() {
+                // Lerp cursor position
+                cursorX += (mouseX - cursorX) * 0.15;
+                cursorY += (mouseY - cursorY) * 0.15;
+                cursor.style.transform = `translate(${cursorX}px, ${cursorY}px) translate(-50%, -50%)`;
+                requestAnimationFrame(renderCursor);
+            }
+            requestAnimationFrame(renderCursor);
+
+            cursorHoverTargets.forEach(target => {
+                target.addEventListener('mouseenter', () => cursor.classList.add('hover'));
+                target.addEventListener('mouseleave', () => cursor.classList.remove('hover'));
+            });
+
+            // --- 4. Magnetic Effect ---
+            const magnets = document.querySelectorAll('.magnetic');
+            magnets.forEach(mag => {
+                mag.addEventListener('mousemove', (e) => {
+                    const rect = mag.getBoundingClientRect();
+                    // Calculate distance from center
+                    const h = rect.width / 2;
+                    const v = rect.height / 2;
+                    const x = e.clientX - rect.left - h;
+                    const y = e.clientY - rect.top - v;
+                    
+                    gsap.to(mag, {
+                        x: x * 0.4, 
+                        y: y * 0.4, 
+                        rotation: x * 0.05,
+                        duration: 0.4, 
+                        ease: 'power2.out'
+                    });
+                });
+                
+                mag.addEventListener('mouseleave', () => {
+                    gsap.to(mag, {
+                        x: 0, 
+                        y: 0, 
+                        rotation: 0,
+                        duration: 1, 
+                        ease: 'elastic.out(1, 0.3)'
+                    });
+                });
+            });
+
+            // --- 5. Motion Blur & Skew based on Scroll Velocity ---
+            const blurTargets = document.querySelectorAll('.motion-blur-target');
+            let scrollVelocity = 0;
+
+            lenis.on('scroll', (e) => {
+                scrollVelocity = e.velocity;
+                const absVelocity = Math.abs(scrollVelocity);
+                
+                // Cap values for safety
+                const blurAmount = Math.min(absVelocity * 0.3, 15);
+                const skewAmount = Math.min(scrollVelocity * 0.1, 5);
+                const scaleAmount = 1 - Math.min(absVelocity * 0.002, 0.05);
+
+                if (absVelocity > 1) {
+                    gsap.to(blurTargets, {
+                        filter: `blur(${blurAmount}px)`,
+                        skewY: skewAmount,
+                        scale: scaleAmount,
+                        duration: 0.1,
+                        overwrite: "auto"
+                    });
+                } else {
+                    gsap.to(blurTargets, {
+                        filter: `blur(0px)`,
+                        skewY: 0,
+                        scale: 1,
+                        duration: 0.4,
+                        ease: "power2.out",
+                        overwrite: "auto"
+                    });
+                }
+            });
+
+            // --- 6. Staggered Scroll (4 Columns) ---
+            if(window.innerWidth > 768) {
+                const cols = gsap.utils.toArray('.col-stagger');
+                cols.forEach((col, i) => {
+                    const speed = parseFloat(col.getAttribute('data-speed')) || 1;
+                    
+                    gsap.to(col, {
+                        y: () => -window.innerHeight * speed * 0.5,
+                        ease: "none",
+                        scrollTrigger: {
+                            trigger: ".gallery-section",
+                            start: "top bottom",
+                            end: "bottom top",
+                            scrub: 1, // Smooth scrub
+                            invalidateOnRefresh: true
+                        }
+                    });
+                });
+            }
+
+            // --- 7. Three.js Background (Magical Particle Fluid) ---
+            initThreeJS();
+
+            function initThreeJS() {
+                const container = document.getElementById('webgl-container');
+                const scene = new THREE.Scene();
+                // Add a slight fog to blend into background
+                scene.fog = new THREE.FogExp2(0x050505, 0.001);
+
+                const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+                camera.position.z = 300;
+
+                const renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true });
+                renderer.setSize(window.innerWidth, window.innerHeight);
+                renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+                container.appendChild(renderer.domElement);
+
+                // Create Particles
+                const particleCount = window.innerWidth > 768 ? 3000 : 1000;
+                const geometry = new THREE.BufferGeometry();
+                const positions = new Float32Array(particleCount * 3);
+                const colors = new Float32Array(particleCount * 3);
+                const sizes = new Float32Array(particleCount);
+
+                const colorNeon = new THREE.Color(0xE0FF4F); // #E0FF4F
+                const colorPink = new THREE.Color(0xFF66B2); // #FF66B2
+                const colorCyan = new THREE.Color(0x00FFFF); // #00FFFF
+
+                for (let i = 0; i < particleCount; i++) {
+                    // Spread particles widely
+                    positions[i * 3] = (Math.random() - 0.5) * 1000;
+                    positions[i * 3 + 1] = (Math.random() - 0.5) * 1000;
+                    positions[i * 3 + 2] = (Math.random() - 0.5) * 500;
+
+                    // Random color assignment
+                    const randColor = Math.random();
+                    let targetColor;
+                    if (randColor < 0.33) targetColor = colorNeon;
+                    else if (randColor < 0.66) targetColor = colorPink;
+                    else targetColor = colorCyan;
+
+                    colors[i * 3] = targetColor.r;
+                    colors[i * 3 + 1] = targetColor.g;
+                    colors[i * 3 + 2] = targetColor.b;
+
+                    sizes[i] = Math.random() * 2;
+                }
+
+                geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+                geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+                geometry.setAttribute('size', new THREE.BufferAttribute(sizes, 1));
+
+                // Custom Shader for point size variation and glow
+                const material = new THREE.ShaderMaterial({
+                    uniforms: {
+                        time: { value: 0 },
+                        mousePos: { value: new THREE.Vector3(0, 0, 0) },
+                        scrollY: { value: 0 }
+                    },
+                    vertexShader: `
+                        uniform float time;
+                        uniform float scrollY;
+                        uniform vec3 mousePos;
+                        attribute float size;
+                        attribute vec3 color;
+                        varying vec3 vColor;
+                        void main() {
+                            vColor = color;
+                            vec3 pos = position;
+                            
+                            // Wavy organic movement
+                            pos.x += sin(time * 0.5 + pos.y * 0.01) * 20.0;
+                            pos.y += cos(time * 0.3 + pos.x * 0.01) * 20.0;
+                            
+                            // Scroll parallax effect
+                            pos.y += scrollY * 0.1;
+
+                            // Interactive mouse repulsion
+                            float dist = distance(pos.xy, mousePos.xy);
+                            if(dist < 150.0) {
+                                vec2 dir = normalize(pos.xy - mousePos.xy);
+                                pos.xy += dir * (150.0 - dist) * 0.1;
+                            }
+
+                            vec4 mvPosition = modelViewMatrix * vec4(pos, 1.0);
+                            gl_PointSize = size * (300.0 / -mvPosition.z) * (1.0 + sin(time + pos.x)*0.5);
+                            gl_Position = projectionMatrix * mvPosition;
+                        }
+                    `,
+                    fragmentShader: `
+                        varying vec3 vColor;
+                        void main() {
+                            // Soft circular particle
+                            float r = distance(gl_PointCoord, vec2(0.5, 0.5));
+                            if(r > 0.5) discard;
+                            // Add glow
+                            float alpha = smoothstep(0.5, 0.1, r) * 0.6;
+                            gl_FragColor = vec4(vColor, alpha);
+                        }
+                    `,
+                    transparent: true,
+                    blending: THREE.AdditiveBlending,
+                    depthWrite: false
+                });
+
+                const particles = new THREE.Points(geometry, material);
+                scene.add(particles);
+
+                // Mouse interaction for Three.js
+                let targetMouseX = 0, targetMouseY = 0;
+                window.addEventListener('mousemove', (event) => {
+                    // Map mouse to -half width to half width, scaled to match somewhat with 3d space
+                    targetMouseX = (event.clientX - window.innerWidth / 2);
+                    targetMouseY = -(event.clientY - window.innerHeight / 2);
+                });
+
+                // Animation Loop
+                const clock = new THREE.Clock();
+                function animate() {
+                    requestAnimationFrame(animate);
+                    
+                    const delta = clock.getDelta();
+                    const elapsedTime = clock.getElapsedTime();
+
+                    material.uniforms.time.value = elapsedTime;
+                    // Pass lenis scroll
+                    material.uniforms.scrollY.value = window.scrollY;
+
+                    // Lerp mouse pos for smoother shader interaction
+                    material.uniforms.mousePos.value.x += (targetMouseX - material.uniforms.mousePos.value.x) * 0.05;
+                    material.uniforms.mousePos.value.y += (targetMouseY - material.uniforms.mousePos.value.y) * 0.05;
+
+                    // Slowly rotate the entire system
+                    particles.rotation.y = elapsedTime * 0.02;
+                    particles.rotation.z = elapsedTime * 0.01;
+
+                    renderer.render(scene, camera);
+                }
+                animate();
+
+                // Resize handler
+                window.addEventListener('resize', () => {
+                    camera.aspect = window.innerWidth / window.innerHeight;
+                    camera.updateProjectionMatrix();
+                    renderer.setSize(window.innerWidth, window.innerHeight);
+                });
+            }
+        });
+    </script>
+</body>
+</html>
